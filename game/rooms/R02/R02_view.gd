@@ -351,7 +351,10 @@ var office: R02Sim:
 	get:
 		return sim as R02Sim
 
-var textures := {}
+var textures := {}       # id -> Texture2D (or null), as drawn
+var _tex_paths := {}     # id -> res:// path
+## Pictures load the first time they are drawn, not all on entering the room: decoded, the
+## room's plates run to hundreds of MB, more than a tablet's browser tab may hold.
 var serif: Font
 var hand: Font
 
@@ -443,10 +446,8 @@ func _load_textures() -> void:
 	var manifest = JSON.parse_string(f.get_as_text())
 	for asset in manifest.assets:
 		var path: String = "res://" + asset.path
-		if asset.path.ends_with(".png") and ResourceLoader.exists(path):
-			var tex := load(path) as Texture2D
-			if tex:
-				textures[asset.id] = tex
+		if asset.path.ends_with(".png"):
+			_tex_paths[asset.id] = path
 
 ## A texture by id, or null: every painted stage plate is optional, with a drawn fallback.
 
@@ -457,9 +458,15 @@ func _draw_full(c: CanvasItem, id: String, a := 1.0) -> void:
 		c.draw_texture_rect(tex, Rect2(Vector2.ZERO, SIZE), false, Color(1, 1, 1, a))
 
 func _tex(id: String) -> Texture2D:
-	return textures.get(id)
+	if not textures.has(id):
+		var path: String = _tex_paths.get(id, "")
+		textures[id] = load(path) as Texture2D if path != "" and ResourceLoader.exists(path) else null
+	return textures[id]
 
-
+## _tex(id), or `fallback` when the room has no such picture.
+func _tex_or(id: String, fallback: Texture2D = null) -> Texture2D:
+	var t := _tex(id)
+	return t if t else fallback
 
 ## The lamp's light colour: tarnished brass, its alpha capped at LAMP_GLOW_ALPHA_MAX.
 static func lamp_glow_color() -> Color:
@@ -1680,7 +1687,7 @@ func _rtime_rect(i: int) -> Rect2:
 # ---------------------------------------------------------------------------
 
 func _draw_room() -> void:
-	if textures.is_empty():
+	if _tex_paths.is_empty():
 		return
 	if office.facing == "B":
 		_draw_entry_wall(room)
@@ -1692,7 +1699,7 @@ func _draw_room() -> void:
 	var ending := office.ending()
 	var full := Rect2(Vector2.ZERO, SIZE)
 	var base_id := _base_plate()
-	c.draw_texture_rect(textures.get(base_id, textures["office_arrival"]), full, false)
+	c.draw_texture_rect(_tex_or(base_id, _tex("office_arrival")), full, false)
 	var tilt := deg_to_rad(TILT_DEG) * smoothstep(0.0, 1.0, tilt_k) if _tilted() else 0.0
 	if b == 3 and _tex("office_s2"):
 		_draw_tipped_panes(c, tilt, "office_s2")   # band 3: the s2 plate's sea, really turned
@@ -1749,11 +1756,11 @@ func _draw_room() -> void:
 	if office.look_away("door"):
 		# The seep from the corridor side, as a hard flat tongue on the boards (away_door).
 		_draw_full(c, "R02/door_seep_hard", away_alpha.get("door", 1.0))
-	c.draw_texture_rect(textures["lamp_off"], Rect2(242, 469, 192, 288), false)
+	c.draw_texture_rect(_tex("lamp_off"), Rect2(242, 469, 192, 288), false)
 	if office.state.p01_complete:
-		c.draw_texture_rect(textures["lamp_light"], Rect2(242, 469, 192, 288), false)
+		c.draw_texture_rect(_tex("lamp_light"), Rect2(242, 469, 192, 288), false)
 	_draw_away_one(c, "mug")   # the brimming mug stands in front of the lamp's foot
-	c.draw_texture_rect(textures["spares_tray"], Rect2(341, 666, 128, 64), false)
+	c.draw_texture_rect(_tex("spares_tray"), Rect2(341, 666, 128, 64), false)
 	if s >= 2:
 		_draw_map_pencil(c, s)
 	if b >= 6:
@@ -1868,7 +1875,7 @@ func threshold_inset_alpha() -> float:
 ## and pane rects inside THRESHOLD_INSET_SRC only, so it is clipped to its own frame.
 func _draw_threshold_inset(c: Node2D) -> void:
 	var a := threshold_inset_alpha()
-	var tex: Texture2D = textures.get(_base_plate(), textures.get("office_arrival"))
+	var tex: Texture2D = _tex_or(_base_plate(), _tex_or("office_arrival"))
 	if a <= 0.0 or tex == null:
 		return
 	var src := THRESHOLD_INSET_SRC
@@ -2058,7 +2065,7 @@ func _draw_tipped_panes(c: CanvasItem, tilt: float, src_id: String) -> void:
 func _build_pane_textures(src_id: String) -> void:
 	pane_tex = []
 	pane_src = src_id
-	var tex: Texture2D = textures.get(src_id)
+	var tex: Texture2D = _tex_or(src_id)
 	var img: Image = tex.get_image() if tex else null
 	if img == null or img.is_empty():
 		return
@@ -2778,7 +2785,7 @@ func _draw_duty(c: Node2D) -> void:
 	# (assets/rooms/R02/c_note_card.png, 800 x 650 like the old SVG cards) and the words here.
 	var tex: Texture2D = _tex("R02/c_note_card")
 	if tex == null:
-		tex = textures["duty_card" if office.view == "duty" else "chart_note"]
+		tex = _tex("duty_card" if office.view == "duty" else "chart_note")
 	var k := minf(DUTY_CARD_BOX.size.x / tex.get_width(), DUTY_CARD_BOX.size.y / tex.get_height())
 	var size := tex.get_size() * k
 	var card := Rect2(DUTY_CARD_BOX.position + (DUTY_CARD_BOX.size - size) / 2.0, size)
@@ -3070,18 +3077,18 @@ func _end_button_ready() -> bool:
 	return end_t >= _end_schedule().done
 
 func _draw_repair(c: Node2D) -> void:
-	c.draw_texture_rect(textures["repair_panel"], Rect2(Vector2.ZERO, SIZE), false)
+	c.draw_texture_rect(_tex("repair_panel"), Rect2(Vector2.ZERO, SIZE), false)
 	_draw_repair_stains(c)
 	_text(c, "(water-damaged)", Vector2(896, 765), 18, Color(INK, 0.6), hand, 400, HORIZONTAL_ALIGNMENT_LEFT)
-	c.draw_texture_rect(textures["switch_on" if office.state.supply_on else "switch_off"],
+	c.draw_texture_rect(_tex("switch_on" if office.state.supply_on else "switch_off"),
 		Rect2(Vector2.ZERO, SIZE), false)
 	if office.state.bridge_installed:
-		c.draw_texture_rect(textures["bridge_b_installed"], Rect2(Vector2.ZERO, SIZE), false)
+		c.draw_texture_rect(_tex("bridge_b_installed"), Rect2(Vector2.ZERO, SIZE), false)
 	else:
-		c.draw_texture_rect(textures["bridge_b"], Rect2(106, 868, 240, 120), false)
-	c.draw_texture_rect(textures["bridge_c"], Rect2(396, 868, 240, 120), false)
+		c.draw_texture_rect(_tex("bridge_b"), Rect2(106, 868, 240, 120), false)
+	c.draw_texture_rect(_tex("bridge_c"), Rect2(396, 868, 240, 120), false)
 	if office.state.bridge_installed and office.state.supply_on:
-		c.draw_texture_rect(textures["indicator_on"], Rect2(Vector2.ZERO, SIZE), false)
+		c.draw_texture_rect(_tex("indicator_on"), Rect2(Vector2.ZERO, SIZE), false)
 	if office.selected != "":
 		var r := Rect2(88, 867, 278, 122) if office.selected == "B" else Rect2(376, 867, 278, 122)
 		c.draw_rect(r, GOLD, false, 5)

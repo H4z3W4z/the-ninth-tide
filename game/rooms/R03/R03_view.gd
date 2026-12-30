@@ -226,7 +226,10 @@ var r3: R03Sim:
 	get:
 		return sim as R03Sim
 
-var textures := {}
+var textures := {}       # id -> Texture2D (or null), as drawn
+var _tex_paths := {}     # id -> res:// path
+## Pictures load the first time they are drawn, not all on entering the room: decoded, the
+## room's plates run to hundreds of MB, more than a tablet's browser tab may hold.
 static var _narrow: SystemFont
 
 # nodes
@@ -279,17 +282,11 @@ func _load_textures() -> void:
 			"cu_rec_fog", "cu_rec_brown"] + _damp_names():
 		var path := "res://assets/rooms/R03/%s.png" % n
 		if ResourceLoader.exists(path):
-			var t := load(path) as Texture2D
-			if t:
-				textures[n] = t
+			_tex_paths[n] = path
 	if ResourceLoader.exists(PLAN_BODY_FILE):
-		var bt := load(PLAN_BODY_FILE) as Texture2D
-		if bt:
-			textures["p21_body_overlay"] = bt
+		_tex_paths["p21_body_overlay"] = PLAN_BODY_FILE
 	if ResourceLoader.exists(LIGHTHOUSE_OUT_FILE):
-		var lt := load(LIGHTHOUSE_OUT_FILE) as Texture2D
-		if lt:
-			textures["lighthouse_out"] = lt
+		_tex_paths["lighthouse_out"] = LIGHTHOUSE_OUT_FILE
 
 static func _damp_names() -> Array:
 	var out := []
@@ -299,7 +296,15 @@ static func _damp_names() -> Array:
 	return out
 
 func _tex(id: String) -> Texture2D:
-	return textures.get(id)
+	if not textures.has(id):
+		var path: String = _tex_paths.get(id, "")
+		textures[id] = load(path) as Texture2D if path != "" and ResourceLoader.exists(path) else null
+	return textures[id]
+
+## _tex(id), or `fallback` when the room has no such picture.
+func _tex_or(id: String, fallback: Texture2D = null) -> Texture2D:
+	var t := _tex(id)
+	return t if t else fallback
 
 func _build_nodes() -> void:
 	shade = CanvasModulate.new()

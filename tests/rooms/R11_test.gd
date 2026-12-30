@@ -1635,7 +1635,7 @@ func test_view_gauge_and_bell() -> void:
 	var v = scene.room_view
 	var r := scene.room_sim() as R11Sim
 	for id in ["pane_slab", "pane_files", "bell_frozen", "stairwell_fill", "c_gauge_face", "L1_gauge_face"]:
-		check(v.textures.has(id), "texture %s loads" % id)
+		check(v._tex(id) != null, "texture %s loads" % id)
 	check(v.status_text() == "" and r.referenced(), "referenced: no REFERENCE 2 on the face")
 	check(not v.has_method("ref_deg"), "no reference needle")
 	check(v.GATE_HOOKS.o1 == Vector2(659, 716) and v.GATE_HOOKS.c1 == Vector2(859, 716) and v.GATE_HOOKS.o2 == Vector2(1059, 716),
@@ -1702,7 +1702,7 @@ func test_view_water_slab() -> void:
 	var scene = await view_scene(5)   # ready to OPEN: no slab yet
 	var v = scene.room_view
 	var r := scene.room_sim() as R11Sim
-	check(v.textures.has("p12_water_slab"), "the slab overlay loads")
+	check(v._tex("p12_water_slab") != null, "the slab overlay loads")
 	check(not r.water_slab(), "before P12: no slab")
 	var ev: Array = scene.sim.dispatch("gate")
 	ev = scene.sim.dispatch("lever_open")
@@ -1710,7 +1710,7 @@ func test_view_water_slab() -> void:
 	var line := say_ev(ev, "The water's standing up in the gateway. Thick as glass. My hand goes through it, and comes out dry.")
 	check(not line.is_empty() and is_equal_approx(float(line.get("delay", 0)), v.SLAB_AT),
 		"the slab arrives with its line (%s vs %s)" % [line.get("delay", -1), v.SLAB_AT])
-	var tex: Texture2D = v.textures.get("p12_water_slab")
+	var tex: Texture2D = v._tex("p12_water_slab")
 	check(tex != null and tex.get_size() == Vector2(1448, 1086), "the overlay is a full plate")
 	if tex:
 		var img := tex.get_image()
@@ -1748,7 +1748,7 @@ func test_view_name_shutter() -> void:
 	check(v.shutter_k > 0.0 and v.shutter_k < 1.0, "dropping (%.2f)" % v.shutter_k)
 	scene._process(0.3)
 	check(v.shutter_k == 1.0, "down")
-	check(v.textures.has("c_name_shutter"), "the shutter sprite loads")
+	check(v._tex("c_name_shutter") != null, "the shutter sprite loads")
 	check(v.action_at(v.control_rect("frame_name").get_center()) == "frame_name", "the NAME frame stays clickable under it")
 	scene.sim.dispatch("frame_name")
 	scene._process(0.1)
@@ -1823,9 +1823,9 @@ func test_view_late_wash() -> void:
 	]
 	for c in cases:
 		check(FileAccess.file_exists("res://assets/stages/R11/%s.png" % c[0]), "wash: %s is on disk" % c[0])
-		check(v.textures.has(c[0]), "wash: %s loads" % c[0])
-		var tex: Texture2D = v.textures.get(c[0])
-		var base: Texture2D = v.textures.get(c[1])
+		check(v._tex(c[0]) != null, "wash: %s loads" % c[0])
+		var tex: Texture2D = v._tex(c[0])
+		var base: Texture2D = v._tex(c[1])
 		if tex == null or base == null:
 			continue
 		var img := tex.get_image()
@@ -1868,8 +1868,8 @@ func test_view_waterline() -> void:
 	]
 	for c in cases:
 		check(FileAccess.file_exists("res://assets/stages/R11/%s.png" % c[0]), "waterline: %s is on disk" % c[0])
-		var tex: Texture2D = v.textures.get(c[0])
-		var base: Texture2D = v.textures.get(c[1])
+		var tex: Texture2D = v._tex(c[0])
+		var base: Texture2D = v._tex(c[1])
 		check(tex != null, "waterline: %s loads" % c[0])
 		if tex == null or base == null:
 			continue

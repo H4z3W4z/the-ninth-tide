@@ -247,7 +247,10 @@ var r11: R11Sim:
 	get:
 		return sim as R11Sim
 
-var textures := {}
+var textures := {}       # id -> Texture2D (or null), as drawn
+var _tex_paths := {}     # id -> res:// path
+## Pictures load the first time they are drawn, not all on entering the room: decoded, the
+## room's plates run to hundreds of MB, more than a tablet's browser tab may hold.
 static var _narrow: SystemFont
 
 # nodes
@@ -302,16 +305,20 @@ func _load_textures() -> void:
 	for n in names:
 		var path := "res://assets/rooms/R11/%s.png" % n
 		if ResourceLoader.exists(path):
-			var t := load(path) as Texture2D
-			if t:
-				textures[n] = t
+			_tex_paths[n] = path
 	for n in ["p12_water_slab", "b6_wash", "b6_wash_L1", "wl_L1", "wl_L2", "wl_L2_wash"]:
-		var st := load("res://assets/stages/R11/%s.png" % n) as Texture2D
-		if st:
-			textures[n] = st
+		_tex_paths[n] = "res://assets/stages/R11/%s.png" % n
 
 func _tex(id: String) -> Texture2D:
-	return textures.get(id)
+	if not textures.has(id):
+		var path: String = _tex_paths.get(id, "")
+		textures[id] = load(path) as Texture2D if path != "" and ResourceLoader.exists(path) else null
+	return textures[id]
+
+## _tex(id), or `fallback` when the room has no such picture.
+func _tex_or(id: String, fallback: Texture2D = null) -> Texture2D:
+	var t := _tex(id)
+	return t if t else fallback
 
 func _build_nodes() -> void:
 	shade = CanvasModulate.new()
