@@ -16,6 +16,7 @@ firewall allows the port from 192.168.1.0/24 only). Saves are last-write-wins.
 Stdlib only. Env: NT_WEB_ROOT, NT_DATA_DIR, NT_PORT, NT_TLS_CERT, NT_TLS_KEY (or a systemd
 credential named tls.key). Without a cert it serves plain HTTP (tests, localhost).
 """
+import email.utils
 import functools
 import gzip
 import http.server
@@ -184,12 +185,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except OSError:
             return False
         with f:
-            size = os.fstat(f.fileno()).st_size
+            st = os.fstat(f.fileno())
+            size = st.st_size
+            # Revalidation: an unchanged file costs a 304, not another 50 MB download.
+            since = self.headers.get("If-Modified-Since")
+            if since:
+                try:
+                    if int(st.st_mtime) <= email.utils.parsedate_to_datetime(since).timestamp():
+                        self.send_response(304)
+                        self.send_header("Vary", "Accept-Encoding")
+                        self.end_headers()
+                        return True
+                except (TypeError, ValueError, OverflowError):
+                    pass
             self.send_response(200)
             self.send_header("Content-Type", self.guess_type(path))
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(size))
+            self.send_header("Last-Modified", self.date_time_string(st.st_mtime))
             self.end_headers()
             if self.command != "HEAD":
                 shutil.copyfileobj(f, self.wfile)
@@ -239,6 +253,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if kind == "save":
                 return self._json(*self.store.get_save(pid))
         self._json(404, {"error": "not found"})
+
+    def do_HEAD(self):
+        if self._route() is None and self._send_gz():
+            return
+        return super().do_HEAD()
 
     def do_POST(self):
         if self.path.split("?", 1)[0] == "/api/clientlog":

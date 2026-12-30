@@ -38,6 +38,8 @@ const PLAN_BACK_CLEAR := 24.0
 ## A Plan press this soon after a Back is the second half of a double click: ignored.
 const PLAN_AFTER_BACK := 0.4
 const HUD_ACTIONS := ["notebook", "hint", "menu", "plan"]
+## The title's own way to the menu: a touch screen has no Esc. Where the HUD's ≡ sits in a room.
+const TITLE_MENU_RECT := Rect2(1262, 22, 164, 50)
 const BACK_RECT := Rect2(952, 22, 150, 50)
 ## Inventory slots run left to right along the top-left of the HUD, from INV_ORIGIN to
 ## INV_RIGHT (left of Back and the Notebook): each min(INV_SLOT.x, span / n - INV_GAP) wide,
@@ -1921,7 +1923,7 @@ func _room_takes_click() -> bool:
 func _core_action_at(p: Vector2) -> String:
 	match sim.view:
 		"title":
-			return "begin"
+			return "menu" if TITLE_MENU_RECT.has_point(p) else "begin"
 		"end":
 			if end_t < maxf(END_SWALLOW, ARM_MIN):
 				return ""   # a click carried over from the ending ('Go on') never lands here
@@ -2140,7 +2142,8 @@ func _draw_title(c: Node2D) -> void:
 	_title_text(c, sim.tide_title(), 540, 30, Color(Ink.PAPER, 0.85), hand)
 	_title_text(c, "Greywake Survey Station, Morrow Sound. October 1931.", 640, 24, Color(Ink.PAPER, 0.8), serif)
 	_title_text(c, "click to begin", 820, 24, Color(Ink.GOLD, pulse), serif)
-	_title_text(c, "Headphones recommended. Esc for options.", 1040, 18, Color(Ink.PAPER, 0.6), serif)
+	_title_text(c, "Headphones recommended. Esc or ≡ for options.", 1040, 18, Color(Ink.PAPER, 0.6), serif)
+	Ink.button(c, TITLE_MENU_RECT, "≡  Options", false, 21)
 
 ## A title line, centred, on a soft ink outline: it reads over the lit window of the plate
 ## without a band across the photograph.

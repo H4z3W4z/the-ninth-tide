@@ -60,8 +60,14 @@ class ServeTest(unittest.TestCase):
             self.assertEqual(r.headers["Content-Type"], "application/wasm")
             self.assertEqual(int(r.headers["Content-Length"]), len(body))
             self.assertLess(len(body), 2000)
+            stamp = r.headers["Last-Modified"]
         import gzip as gz
         self.assertEqual(gz.decompress(body)[:4], b"\0asm")
+        req = urllib.request.Request(self.base + "/index.wasm",
+                                     headers={"Accept-Encoding": "gzip", "If-Modified-Since": stamp})
+        with self.assertRaises(urllib.error.HTTPError) as cm:   # unchanged: 304, no body
+            urllib.request.urlopen(req)
+        self.assertEqual(cm.exception.code, 304)
         with urllib.request.urlopen(self.base + "/index.wasm") as r:   # no gzip asked: plain
             self.assertIsNone(r.headers["Content-Encoding"])
             self.assertEqual(len(r.read()), 100004)
